@@ -11,6 +11,7 @@ import type {
 
 const PLAYERS: readonly Player[] = ["player1", "player2"];
 const RANKS: readonly Rank[] = ["7", "8", "9", "10", "J", "Q", "K", "A"];
+const FOUR_OF_KIND_RANKS: readonly Rank[] = ["Q", "K", "10", "A", "9", "J"];
 const rankIndex = (rank: Rank): number => RANKS.indexOf(rank);
 
 export function getCardPointValue(card: Card, adut: Suit): number {
@@ -46,8 +47,8 @@ export function detectDeclarations(hand: readonly Card[]): Declaration[] {
   const byRank = new Map<Rank, Card[]>();
   for (const card of hand) byRank.set(card.rank, [...(byRank.get(card.rank) ?? []), card]);
   for (const [rank, cards] of byRank) {
-    if (cards.length !== 4) continue;
-    const points = rank === "J" ? 200 : rank === "9" ? 150 : rank === "7" || rank === "8" ? 0 : 100;
+    if (cards.length !== 4 || !FOUR_OF_KIND_RANKS.includes(rank)) continue;
+    const points = rank === "J" ? 200 : rank === "9" ? 150 : 100;
     found.push({ kind: "four-of-kind", points, cards: [...cards], sequenceLength: null, highestRank: null, rank });
   }
   return found;
@@ -58,6 +59,9 @@ function strengthCompare(left: Declaration, right: Declaration): number {
   if (left.kind === "sequence" && right.kind === "sequence") {
     if (left.sequenceLength !== right.sequenceLength) return left.sequenceLength! - right.sequenceLength!;
     return rankIndex(left.highestRank!) - rankIndex(right.highestRank!);
+  }
+  if (left.kind === "four-of-kind" && right.kind === "four-of-kind") {
+    return FOUR_OF_KIND_RANKS.indexOf(left.rank!) - FOUR_OF_KIND_RANKS.indexOf(right.rank!);
   }
   return 0;
 }

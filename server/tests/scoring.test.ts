@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { compareDeclarations, detectDeclarations, getCardPointValue, getMatchWinner, settleRoundScore, updateBela } from "../src/game/scoring.js";
 import type { BelaProgress, Card, Player, Suit, Declaration } from "../src/game/types.js";
+import { SUITS } from "../src/game/types.js";
 
 const card = (suit: Suit, rank: Card["rank"]): Card => ({ id: `${suit}-${rank}`, suit, rank });
+const quad = (rank: Card["rank"]): Card[] => SUITS.map((suit) => card(suit, rank));
 const emptyProgress: BelaProgress = { called: false, kingPlayed: false, queenPlayed: false, awarded: false, kingCard: null, queenCard: null };
 
 describe("declarations detection and comparison", () => {
@@ -22,6 +24,60 @@ describe("declarations detection and comparison", () => {
     expect(compareDeclarations({ player1: p1, player2: p2 }, "player1", "player2").winner).toBe("player2");
     const tied = compareDeclarations({ player1: p2, player2: [{ ...p2[0]!, cards: [card("srce", "Q"), card("srce", "K"), card("srce", "A")] }] }, "player1", "player2");
     expect(tied.winner).toBe("player2");
+  });
+
+  const quadMatchups = [
+    ["K", "Q", 100, 100],
+    ["10", "Q", 100, 100],
+    ["A", "Q", 100, 100],
+    ["10", "K", 100, 100],
+    ["A", "K", 100, 100],
+    ["A", "10", 100, 100],
+    ["9", "Q", 150, 100],
+    ["9", "K", 150, 100],
+    ["9", "10", 150, 100],
+    ["9", "A", 150, 100],
+    ["J", "9", 200, 150],
+  ] as const;
+
+  it.each(quadMatchups)("awards four %s over four %s in either seat and dealer role", (strongerRank, weakerRank, strongerPoints, weakerPoints) => {
+    const stronger = detectDeclarations(quad(strongerRank));
+    const weaker = detectDeclarations(quad(weakerRank));
+    expect(stronger).toMatchObject([{ kind: "four-of-kind", points: strongerPoints, rank: strongerRank }]);
+    expect(weaker).toMatchObject([{ kind: "four-of-kind", points: weakerPoints, rank: weakerRank }]);
+
+    for (const [winner, loser] of [["player1", "player2"], ["player2", "player1"]] as const) {
+      const declarations = { [winner]: stronger, [loser]: weaker } as Record<Player, Declaration[]>;
+      const expected = {
+        winner,
+        pointsAwarded: { [winner]: strongerPoints, [loser]: 0 },
+        scoredByPlayer: { [winner]: stronger, [loser]: [] },
+      };
+      expect(compareDeclarations(declarations, winner, loser)).toEqual(expected);
+      expect(compareDeclarations(declarations, loser, winner)).toEqual(expected);
+    }
+  });
+
+  it.each(["7", "8"] as const)("does not detect four %s as a declaration", (rank) => {
+    expect(detectDeclarations(quad(rank))).toEqual([]);
+  });
+
+  it("awards the winner's disjoint declarations even when the opponent has a larger sum", () => {
+    const winner = detectDeclarations([...quad("A"), card("srce", "7"), card("srce", "8"), card("srce", "9")]);
+    const loser = detectDeclarations([...quad("K"), ...quad("Q")]);
+    expect(compareDeclarations({ player1: winner, player2: loser }, "player1", "player2")).toEqual({
+      winner: "player1",
+      pointsAwarded: { player1: 120, player2: 0 },
+      scoredByPlayer: { player1: expect.arrayContaining(winner), player2: [] },
+    });
+  });
+
+  it("compares quads and sequences by points and gives equal-point matchups to the non-dealer", () => {
+    const sequence = detectDeclarations((["7", "8", "9", "10", "J"] as const).map((rank) => card("srce", rank)));
+    const equal = { player1: detectDeclarations(quad("A")), player2: sequence };
+    expect(compareDeclarations(equal, "player1", "player2").winner).toBe("player2");
+    expect(compareDeclarations(equal, "player2", "player1").winner).toBe("player1");
+    expect(compareDeclarations({ ...equal, player1: detectDeclarations(quad("9")) }, "player1", "player2").winner).toBe("player1");
   });
 
   it("scores a maximum non-overlapping set", () => {
