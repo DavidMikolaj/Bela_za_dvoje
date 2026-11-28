@@ -65,6 +65,29 @@ The host PC must remain powered on, and both the server and tunnel windows must 
 
 Production disables the local `/api/dev` endpoints. Socket.IO actions require the player's current authenticated room socket, payload sizes are limited, and game state is emitted separately to each seat.
 
+## Deploy to Render
+
+Once your reviewed changes are in the Git repository connected to Render, choose **New → Blueprint**, select the repository and branch, and apply the root `render.yaml`. It defines one free Node.js Web Service in Frankfurt. Express serves the compiled React app, production HTTP routes, and Socket.IO from the same port and origin.
+
+For a manual deployment, choose **New → Web Service**, connect the repository and branch, and enter these settings. [Render Web Services](https://render.com/docs/web-services)
+
+| Setting | Value |
+| --- | --- |
+| Runtime | Node |
+| Region | Frankfurt |
+| Instance type | Free, one instance |
+| Root Directory | Leave blank (repository root) |
+| Build Command | `npm ci --prefix client --include=dev && npm ci --prefix server --include=dev && npm run build` |
+| Start Command | `node server/dist/index.js` |
+| Health Check Path | `/health` |
+| Environment variables | `NODE_VERSION=24.22.3`, `NODE_ENV=production`, `SKIP_INSTALL_DEPS=true` |
+
+Render sets `RENDER=true` and supplies `PORT`. The app binds to `0.0.0.0` on Render. Leave `HOST`, `PORT`, and `CLIENT_ORIGIN` unset in the dashboard. The production build uses two lockfiles and explicitly installs the development dependencies needed by Vite and TypeScript. [Render environment variables](https://render.com/docs/environment-variables)
+
+When the deployment is live, open the HTTPS `.onrender.com` URL shown in the dashboard and share it with the other player. Create a room and share its six-character code. `/health` on the same URL returns HTTP 200 with `{"status":"ok"}`. The development interface and `/api/dev` endpoints are disabled.
+
+Render may spin down an idle free service after 15 minutes, and the first visit after spin-down can take about a minute. Rooms and matches live in memory on the single instance. After a spin-down, restart, or redeploy, a previous room token expires and the browser returns to the lobby once it reconnects. Create a new room and share its new code. A temporary disconnect can resume the existing match while the server process and room still exist. [Render free tier](https://render.com/docs/free)
+
 ## Checks
 
 ```sh

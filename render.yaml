@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: bela-za-dvoje
+    runtime: node
+    plan: free
+    region: frankfurt
+    numInstances: 1
+    buildCommand: npm ci --prefix client --include=dev && npm ci --prefix server --include=dev && npm run build
+    startCommand: node server/dist/index.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "24.22.3"
+      - key: NODE_ENV
+        value: production
+      - key: SKIP_INSTALL_DEPS
+        value: "true"

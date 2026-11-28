@@ -1,12 +1,28 @@
-import { createServer, type Server } from "node:http";
+import type { Server } from "node:http";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createRequire } from "node:module";
 import { afterEach, describe, expect, it } from "vitest";
+import type { MultiplayerSocket } from "../../client/src/multiplayer-api.js";
 import { createApplication } from "../src/app.js";
 
 const servers: Server[] = [];
 const temporaryDirectories: string[] = [];
+const sockets: MultiplayerSocket[] = [];
+const { io } = createRequire(new URL("../../client/package.json", import.meta.url))("socket.io-client") as {
+  io: (origin: string, options: { transports: ["websocket"]; reconnection: false; timeout: number }) => MultiplayerSocket;
+};
+
+async function connectWebSocket(origin: string): Promise<MultiplayerSocket> {
+  const socket = io(origin, { transports: ["websocket"], reconnection: false, timeout: 2000 });
+  sockets.push(socket);
+  await new Promise<void>((resolve, reject) => {
+    socket.once("connect", resolve);
+    socket.once("connect_error", reject);
+  });
+  return socket;
+}
 
 async function startProductionApp() {
   const directory = await mkdtemp(join(tmpdir(), "bela-client-build-"));
@@ -23,6 +39,7 @@ async function startProductionApp() {
 }
 
 afterEach(async () => {
+  for (const socket of sockets.splice(0)) socket.disconnect();
   await Promise.all(servers.splice(0).map((server) => new Promise<void>((resolve, reject) => {
     server.close((error) => error ? reject(error) : resolve());
   })));
@@ -52,6 +69,27 @@ describe("production frontend serving", () => {
     expect(devApi.status).toBe(404);
     expect(missingApi.status).toBe(404);
     expect((await missingApi.json()).error).toBe("API endpoint not found.");
+    expect(health.status).toBe(200);
     expect(await health.json()).toEqual({ status: "ok" });
+  });
+
+  it("serves room WebSockets on the HTTP origin and rejects old session tokens on a fresh instance", async () => {
+    const origin = await startProductionApp();
+    expect((await fetch(origin)).status).toBe(200);
+    const original = await connectWebSocket(origin);
+    const created = await original.timeout(2000).emitWithAck("room:create");
+    expect(created.ok).toBe(true);
+    if (!created.ok) throw new Error(created.error.message);
+    original.disconnect();
+
+    const replacement = await connectWebSocket(await startProductionApp());
+    const expired = await replacement.timeout(2000).emitWithAck("room:resume", {
+      sessionToken: created.data.sessionToken,
+    });
+    expect(expired).toMatchObject({ ok: false, error: { code: "INVALID_SESSION" } });
+    expect(await replacement.timeout(2000).emitWithAck("room:create")).toMatchObject({
+      ok: true,
+      data: { player: "player1" },
+    });
   });
 });

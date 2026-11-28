@@ -141,17 +141,21 @@ function MultiplayerApp() {
       setConnected(true);
       const sessionToken = window.localStorage.getItem(ROOM_SESSION_STORAGE_KEY);
       if (!sessionToken) return;
+      const socketId = client.id;
       void requestRoom<RoomCredential>((ack) => client.emit("room:resume", { sessionToken }, ack)).then((response) => {
-        if (!active) return;
+        if (!active || client.id !== socketId || window.localStorage.getItem(ROOM_SESSION_STORAGE_KEY) !== sessionToken) return;
         if (response.ok) {
           setRoom(response.data.room);
           setPlayer(response.data.player);
           setError(null);
         } else {
-          window.localStorage.removeItem(ROOM_SESSION_STORAGE_KEY);
-          setRoom(null);
-          setPlayer(null);
-          setGameState(null);
+          if (response.error.code === "INVALID_SESSION") {
+            window.localStorage.removeItem(ROOM_SESSION_STORAGE_KEY);
+            setRoom(null);
+            setPlayer(null);
+            setGameState(null);
+            setNotice(null);
+          }
           setError(response.error.message);
         }
       });
