@@ -113,8 +113,8 @@ describe("Bela and round/match settlement", () => {
 
   it("settles contract failure, last-trick and stiglja bonuses", () => {
     const common = { declarationPoints: { player1: 0, player2: 0 }, belaPoints: { player1: 0, player2: 0 }, tricksWon: { player1: 10, player2: 0 }, lastTrickWinner: "player1" as Player };
-    const success = settleRoundScore({ ...common, caller: "player1", trickPoints: { player1: 100, player2: 52 } });
-    expect(success.roundTotals).toEqual({ player1: 200, player2: 52 });
+    const success = settleRoundScore({ ...common, caller: "player1", trickPoints: { player1: 100, player2: 0 } });
+    expect(success.roundTotals).toEqual({ player1: 200, player2: 0 });
     expect(success.matchPointsAwarded).toEqual(success.roundTotals);
     const tie = settleRoundScore({ ...common, caller: "player1", tricksWon: { player1: 5, player2: 5 }, lastTrickWinner: "player2", trickPoints: { player1: 81, player2: 71 } });
     expect(tie.contractSucceeded).toBe(false);
@@ -124,15 +124,15 @@ describe("Bela and round/match settlement", () => {
   it("transfers every round point, including the failed caller's zvanja and Bela, to the opponent", () => {
     const player2CalledAndFailed = settleRoundScore({
       caller: "player2",
-      trickPoints: { player1: 162, player2: 0 },
+      trickPoints: { player1: 90, player2: 20 },
       declarationPoints: { player1: 0, player2: 20 },
       belaPoints: { player1: 0, player2: 20 },
-      tricksWon: { player1: 10, player2: 0 },
+      tricksWon: { player1: 9, player2: 1 },
       lastTrickWinner: "player1",
     });
     expect(player2CalledAndFailed.contractSucceeded).toBe(false);
-    expect(player2CalledAndFailed.roundTotals).toEqual({ player1: 262, player2: 40 });
-    expect(player2CalledAndFailed.matchPointsAwarded).toEqual({ player1: 302, player2: 0 });
+    expect(player2CalledAndFailed.roundTotals).toEqual({ player1: 100, player2: 60 });
+    expect(player2CalledAndFailed.matchPointsAwarded).toEqual({ player1: 160, player2: 0 });
 
     const player1CalledAndFailed = settleRoundScore({
       caller: "player1",

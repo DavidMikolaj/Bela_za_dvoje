@@ -700,6 +700,10 @@ function LocalTestingApp() {
 
 function RoundResult({ view }: { readonly view: PlayerGameView }) {
   const score = view.roundScore!;
+  const stigljaWinner = score.stigljaBonus.player1 ? "player1" : score.stigljaBonus.player2 ? "player2" : null;
+  const stigljaLoser = stigljaWinner && otherPlayer(stigljaWinner);
+  const transferredDeclarations = stigljaLoser ? score.declarationPoints[stigljaLoser] : 0;
+  const transferredBela = stigljaLoser ? score.belaPoints[stigljaLoser] : 0;
   const awardedPlayers = ([view.viewer, otherPlayer(view.viewer)] as const)
     .filter((player) => view.zvanjaPointsAwarded[player] > 0);
   return <div className="round-result" aria-label="Pregled bodova runde">
@@ -717,9 +721,14 @@ function RoundResult({ view }: { readonly view: PlayerGameView }) {
     <p>Zvanja zarađena · {awardedPlayers.length ? awardedPlayers.map((player) => `${player === view.viewer ? "JA" : "TI"} +${view.zvanjaPointsAwarded[player]}`).join(" · ") : "bez osvojenih zvanja"}</p>
     <p>Zadnji štih · JA {score.lastTrickBonus[view.viewer]} · TI {score.lastTrickBonus[otherPlayer(view.viewer)]}</p>
     <p>Štiglja · JA {score.stigljaBonus[view.viewer]} · TI {score.stigljaBonus[otherPlayer(view.viewer)]}</p>
-    <p>{score.contractSucceeded ? "Ugovor" : "Zbroj prije prijenosa"} · JA {score.roundTotals[view.viewer]} · TI {score.roundTotals[otherPlayer(view.viewer)]}</p>
+    {!stigljaWinner && !score.contractSucceeded && <p>Zbroj prije prijenosa · JA {score.roundTotals[view.viewer]} · TI {score.roundTotals[otherPlayer(view.viewer)]}</p>}
     <p className="match-points-awarded">Bodovi dodani rezultatu partije · JA +{score.matchPointsAwarded[view.viewer]} · TI +{score.matchPointsAwarded[otherPlayer(view.viewer)]}</p>
-    {!score.contractSucceeded && <p className="contract-failure-note">Protivnik preuzima sve bodove runde, uključujući zvanja i Belu.</p>}
+    {stigljaWinner && <p className="contract-failure-note">
+      Zbog štiglje igrač {stigljaWinner === view.viewer ? "JA" : "TI"} osvaja sve bodove runde.
+      {transferredDeclarations > 0 && ` Preneseni bodovi iz protivnikovih zvanja · ${transferredDeclarations}.`}
+      {transferredBela > 0 && ` Preneseni bodovi iz protivnikove Bele · ${transferredBela}.`}
+    </p>}
+    {!stigljaWinner && !score.contractSucceeded && <p className="contract-failure-note">Protivnik preuzima sve bodove runde, uključujući zvanja i Belu.</p>}
     <div className="round-zvanja-details"><h4>Osvojena zvanja u ovoj rundi</h4>
       {([view.viewer, otherPlayer(view.viewer)] as const).map((player) => <ZvanjaList key={player} view={view} player={player} />)}
       {awardedPlayers.length === 0 && <p>Nema osvojenih zvanja.</p>}

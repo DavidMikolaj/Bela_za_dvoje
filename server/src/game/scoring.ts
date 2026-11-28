@@ -158,17 +158,23 @@ export function settleRoundScore(input: {
   const lastTrickBonus: Record<Player, number> = { player1: 0, player2: 0 };
   lastTrickBonus[input.lastTrickWinner] = 10;
   const stigljaBonus: Record<Player, number> = { player1: 0, player2: 0 };
-  if (input.tricksWon.player1 === 10) stigljaBonus.player1 = 90;
-  if (input.tricksWon.player2 === 10) stigljaBonus.player2 = 90;
+  const stigljaWinner = PLAYERS.find((player) => input.tricksWon[player] === 10);
+  if (stigljaWinner) stigljaBonus[stigljaWinner] = 90;
   const roundTotals = Object.fromEntries(PLAYERS.map((player) => [player,
     input.trickPoints[player] + input.declarationPoints[player] + input.belaPoints[player] + lastTrickBonus[player] + stigljaBonus[player],
   ])) as Record<Player, number>;
+  if (stigljaWinner) {
+    const loser = stigljaWinner === "player1" ? "player2" : "player1";
+    roundTotals[stigljaWinner] += roundTotals[loser];
+    roundTotals[loser] = 0;
+  }
   const opponent: Player = input.caller === "player1" ? "player2" : "player1";
   const contractSucceeded = roundTotals[input.caller] > roundTotals[opponent];
-  const matchPointsAwarded: Record<Player, number> = contractSucceeded
-    ? { ...roundTotals }
-    : { player1: 0, player2: 0 };
-  if (!contractSucceeded) matchPointsAwarded[opponent] = roundTotals.player1 + roundTotals.player2;
+  const matchPointsAwarded = { ...roundTotals };
+  if (!stigljaWinner && !contractSucceeded) {
+    matchPointsAwarded[opponent] += matchPointsAwarded[input.caller];
+    matchPointsAwarded[input.caller] = 0;
+  }
   return {
     caller: input.caller,
     contractSucceeded,
